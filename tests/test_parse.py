@@ -1,6 +1,9 @@
 import unittest
 from ddt import ddt, data
 from docx import Document
+from docx.opc.constants import RELATIONSHIP_TYPE
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 from digestparser import parse
 from digestparser.parse import LINE_SEPARATOR
 from tests import read_fixture, data_path
@@ -16,6 +19,35 @@ class TestParse(unittest.TestCase):
         expected = read_fixture("digest_99999.txt").decode("utf-8")
         content = parse.parse_content(data_path("DIGEST 99999.docx"))
         self.assertEqual(content, expected)
+
+    def test_hyperlink_runs_keep_position_and_formatting(self):
+        document = Document()
+        para = document.add_paragraph("See ")
+        link = OxmlElement("w:hyperlink")
+        target = para.part.relate_to(
+            "https://example.org/", RELATIONSHIP_TYPE.HYPERLINK, is_external=True
+        )
+        link.set(qn("r:id"), target)
+        para._p.append(link)
+        link.append(para.add_run("the ")._r)
+        title = para.add_run("article")
+        title.italic = True
+        link.append(title._r)
+        para.add_run(" for details.")
+
+        self.assertEqual(
+            parse.parse_paragraphs(document), "See the <i>article</i> for details.\n"
+        )
+
+    def test_paragraph_with_only_an_internal_link(self):
+        document = Document()
+        para = document.add_paragraph()
+        link = OxmlElement("w:hyperlink")
+        link.set(qn("w:anchor"), "results")
+        para._p.append(link)
+        link.append(para.add_run("Results")._r)
+
+        self.assertEqual(parse.parse_paragraphs(document), "Results\n")
 
     def test_html_open_close_tag_failure(self):
         "test getting an open and close tag for a style that does not exist"

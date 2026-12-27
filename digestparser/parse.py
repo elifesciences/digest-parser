@@ -1,5 +1,6 @@
 import sys
 from docx import Document
+from docx.text.run import Run
 
 
 # character constants
@@ -16,7 +17,10 @@ def parse_paragraphs(document):
     """join the parsed paragraphs from the document"""
     content = ""
     for para in document.paragraphs:
-        content += join_runs(para.runs) + "\n"
+        # Paragraph.runs omits runs nested in hyperlinks. Select both kinds
+        # in document order without including deleted text or other revisions.
+        elements = para._p.xpath("./w:r | ./w:hyperlink/w:r")
+        content += join_runs(Run(element, para) for element in elements) + "\n"
     return content
 
 
